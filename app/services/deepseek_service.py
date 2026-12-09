@@ -34,6 +34,19 @@ logger = logging.getLogger(__name__)
 _SINGLE_MAX_TOKENS = 2500  # sama dengan setelan single model di 9router
 _BULK_MAX_TOKENS = 64000
 
+
+def _drop_invalid_questions(batch: BatchQuestionsGenerated) -> BatchQuestionsGenerated:
+    """Buang soal tanpa jawaban benar (paritas dengan _normalize_bulk_questions)."""
+    valid = [q for q in batch.questions if any(a.is_correct for a in q.answers)]
+    if not valid:
+        raise HTTPException(
+            status_code=502,
+            detail="AI tidak mengembalikan soal dengan jawaban benar.",
+        )
+    if len(valid) != len(batch.questions):
+        logger.warning("DeepSeek: %s soal dibuang karena tanpa jawaban benar", len(batch.questions) - len(valid))
+    return BatchQuestionsGenerated(questions=valid)
+
 # Lazy init: client dibuat saat panggilan pertama, bukan saat import (hemat RAM)
 _models: Dict[str, Any] = {}
 
@@ -70,19 +83,20 @@ def generate_soal_with_ai(template: QuestionTemplate) -> BatchQuestionsGenerated
         model = _get_model("single").with_structured_output(
             BatchQuestionsGenerated, method="json_mode"
         )
-        return model.invoke(prompt)
+        batch = model.invoke(prompt)
     except Exception as e:
         logger.error(f"DeepSeek structured output failed. Fallback manual. Error: {e}")
         try:
             raw_response = _get_model("single").invoke(prompt)
-            soal_json = _safe_json_load(raw_response.content)
-            return BatchQuestionsGenerated(**soal_json)
+            batch = BatchQuestionsGenerated(**_safe_json_load(raw_response.content))
         except Exception as fallback_e:
             logger.error(f"Error DeepSeek Service: {fallback_e}", exc_info=True)
             raise HTTPException(
                 status_code=502,
                 detail=f"Koneksi ke layanan AI gagal atau format tidak sesuai: {str(fallback_e)}",
             )
+
+    return _drop_invalid_questions(batch)
 
 
 def generate_bulk_soal_with_ai(
