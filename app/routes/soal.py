@@ -11,7 +11,7 @@ from app.database import get_session
 from app.models import AnswerGenerated, OptionLabelEnum, QuestionGenerated, QuestionTemplate, SchoolToken
 from app.schemas.soal_generated import QuestionGeneratedResponse
 from app.schemas.soal_template import GenerateBulkRequest, GenerateRequest, QuestionResponse
-from app.services.ai_service import (
+from app.services.soal_ai_service import (
     ThinkTagStreamParser,
     generate_soal_with_ai,
     parse_bulk_questions,

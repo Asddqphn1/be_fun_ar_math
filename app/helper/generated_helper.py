@@ -8,7 +8,7 @@ from app.models import (
     QuestionTemplate
 )
 
-from app.services.ai_service import generate_soal_with_ai 
+from app.services.soal_ai_service import generate_soal_with_ai 
 
 logger = logging.getLogger(__name__)
 
