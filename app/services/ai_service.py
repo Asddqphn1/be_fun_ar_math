@@ -382,12 +382,17 @@ def parse_bulk_questions(content: str, max_questions: int) -> List[Dict[str, Any
 
 def _extract_reasoning_details(chunk: Any) -> Optional[Any]:
     additional = getattr(chunk, "additional_kwargs", None)
-    if additional and "reasoning_details" in additional:
-        return additional.get("reasoning_details")
-
     response_metadata = getattr(chunk, "response_metadata", None)
-    if response_metadata and "reasoning_details" in response_metadata:
-        return response_metadata.get("reasoning_details")
+
+    for source in (additional, response_metadata):
+        if not source:
+            continue
+        if "reasoning_details" in source:
+            return source.get("reasoning_details")
+        # Provider bergaya DeepSeek mengirim reasoning di field reasoning_content.
+        reasoning_text = source.get("reasoning_content")
+        if reasoning_text:
+            return [{"type": "thinking", "text": reasoning_text}]
 
     return None
 

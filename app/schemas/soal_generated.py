@@ -18,6 +18,11 @@ class QuestionGeneratedResponse(BaseModel):
     created_at: datetime
     answers: List[AnswerGeneratedResponse]
 
+class ReviewDecisionRequest(BaseModel):
+    token: str
+    approve_ids: List[int] = []
+    reject_ids: List[int] = []
+
 # Model Pydantic untuk mapping respons dari LLM
 class AnswerAI(BaseModel):
     label: str

@@ -127,6 +127,7 @@ def _select_existing_batch_questions(
         QuestionGenerated.topic == topic,
         QuestionGenerated.difficulty == difficulty,
         QuestionGenerated.school_token_id == school_token_id,
+        QuestionGenerated.review_status == "APPROVED",  # hanya soal yang sudah di-ACC guru
     )
 
     available_questions = session.exec(statement).all()

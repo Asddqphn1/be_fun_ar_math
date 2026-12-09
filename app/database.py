@@ -1,6 +1,6 @@
 import os
 import logging
-from sqlmodel import SQLModel, create_engine, Session
+from sqlmodel import SQLModel, create_engine, Session, text
 from typing import Generator
 from dotenv import load_dotenv
 
@@ -41,7 +41,16 @@ def get_engine():
 
 
 def create_db_and_tables():
-    SQLModel.metadata.create_all(get_engine())
+    engine = get_engine()
+    SQLModel.metadata.create_all(engine)
+    # create_all tidak menambah kolom ke tabel yang sudah ada, jadi migrasi kecil ini wajib.
+    # Hanya Postgres (target produksi); DB baru/sqlite sudah dapat kolomnya dari create_all.
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(text(
+                "ALTER TABLE generated_questions "
+                "ADD COLUMN IF NOT EXISTS review_status VARCHAR(20) NOT NULL DEFAULT 'APPROVED'"
+            ))
 
 
 def get_session() -> Generator[Session, None, None]:

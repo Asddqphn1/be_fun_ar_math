@@ -83,7 +83,11 @@ class QuestionGenerated(SQLModel, table=True):
     created_at: datetime = Field(default_factory=datetime.now)
 
     school_token_id: Optional[int] = Field(default=None, foreign_key="school_tokens.id")
-    
+
+    # Gate review guru: PENDING (draf, belum masuk bank) | APPROVED | REJECTED.
+    # Default APPROVED supaya alur lama (single generate / ujian live) tidak berubah.
+    review_status: str = Field(default="APPROVED", max_length=20)
+
     template: Optional[QuestionTemplate] = Relationship(back_populates="generated_questions")
     answers: List["AnswerGenerated"] = Relationship(back_populates="question")
     school_token: Optional["SchoolToken"] = Relationship(back_populates="generated_questions")

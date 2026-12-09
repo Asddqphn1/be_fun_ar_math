@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from app.database import get_session
 from app.models import AnswerGenerated, OptionLabelEnum, QuestionGenerated, QuestionTemplate, SchoolToken
-from app.schemas.soal_generated import QuestionGeneratedResponse
+from app.schemas.soal_generated import QuestionGeneratedResponse, ReviewDecisionRequest
 from app.schemas.soal_template import GenerateBulkRequest, GenerateRequest, QuestionResponse
 from app.services.soal_ai_service import (
     ThinkTagStreamParser,
@@ -43,6 +43,61 @@ def getAllGeneratedSoal(session: Session= Depends(get_session)):
     soal = select(QuestionGenerated)
     results = session.exec(soal).all()
     return results
+
+
+REVIEW_PENDING = "PENDING"
+REVIEW_APPROVED = "APPROVED"
+REVIEW_REJECTED = "REJECTED"
+
+
+def _get_school_token(session: Session, token: str) -> SchoolToken:
+    school_token = session.exec(
+        select(SchoolToken).where(SchoolToken.token == token)
+    ).first()
+    if not school_token:
+        raise HTTPException(status_code=400, detail="Token sekolah tidak valid")
+    return school_token
+
+
+@router.get("/generated/review", response_model=List[QuestionGeneratedResponse])
+def getGeneratedReviewQueue(token: str, session: Session = Depends(get_session)):
+    """Draf soal hasil AI yang belum di-ACC guru, sebelum masuk bank soal."""
+    school_token = _get_school_token(session, token)
+    return session.exec(
+        select(QuestionGenerated)
+        .where(
+            QuestionGenerated.school_token_id == school_token.id,
+            QuestionGenerated.review_status == REVIEW_PENDING,
+        )
+        .order_by(QuestionGenerated.id)
+    ).all()
+
+
+@router.post("/generated/review")
+def decideGeneratedReview(
+    request: ReviewDecisionRequest,
+    session: Session = Depends(get_session),
+):
+    """ACC soal terpilih supaya masuk bank soal, sisanya ditolak."""
+    school_token = _get_school_token(session, request.token)
+
+    def _apply(ids: List[int], status: str) -> int:
+        if not ids:
+            return 0
+        rows = session.exec(
+            select(QuestionGenerated).where(
+                QuestionGenerated.id.in_(ids),
+                QuestionGenerated.school_token_id == school_token.id,
+            )
+        ).all()
+        for row in rows:
+            row.review_status = status
+        return len(rows)
+
+    approved = _apply(request.approve_ids, REVIEW_APPROVED)
+    rejected = _apply(request.reject_ids, REVIEW_REJECTED)
+    session.commit()
+    return {"approved": approved, "rejected": rejected}
 
 @router.post("/generate", response_model=QuestionResponse)
 def generate_question(
@@ -287,6 +342,7 @@ def generate_bulk_questions(
                             difficulty=level,
                             question_text=ai_q["question_text"],
                             school_token_id=school_token.id,
+                            review_status=REVIEW_PENDING,
                         )
                         session.add(new_question)
                         session.flush()
